@@ -1,0 +1,8 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+httpx==0.27.2
+pydantic-settings==2.4.0
+stripe==11.1.1
+SQLAlchemy
+psycopg2-binary
+python-jose[cryptography]
