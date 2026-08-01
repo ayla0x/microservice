@@ -1,21 +1,5 @@
 A complete e-commerce platform built with microservices architecture using FastAPI, PostgreSQL, RabbitMQ, and Stripe payment integration.
 
-## 📋 Table of Contents
-
-- [Overview](#overview)
-- [Architecture](#architecture)
-- [Features](#features)
-- [Tech Stack](#tech-stack)
-- [Services](#services)
-- [Getting Started](#getting-started)
-- [API Documentation](#api-documentation)
-- [Database Schema](#database-schema)
-- [Configuration](#configuration)
-- [Payment Integration](#payment-integration)
-- [Security](#security)
-- [Testing](#testing)
-- [License](#license)
-
 ## 🎯 Overview
 
 This project is a production-ready e-commerce platform built using microservices architecture. It demonstrates best practices in:
