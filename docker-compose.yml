@@ -1,0 +1,219 @@
+services:
+  # ==================== Databases ====================
+  
+  user_db:
+    image: postgres:16
+    container_name: user_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: user_db
+      POSTGRES_USER: user_user
+      POSTGRES_PASSWORD: user_pass
+    volumes:
+      - user_db_data:/var/lib/postgresql/data
+    networks:
+      - microservices
+
+  product_db:
+    image: postgres:16
+    container_name: product_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: product_db
+      POSTGRES_USER: product_user
+      POSTGRES_PASSWORD: product_pass
+    volumes:
+      - product_db_data:/var/lib/postgresql/data
+    networks:
+      - microservices
+
+  order_db:
+    image: postgres:16
+    container_name: order_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: order_db
+      POSTGRES_USER: order_user
+      POSTGRES_PASSWORD: order_pass
+    volumes:
+      - order_db_data:/var/lib/postgresql/data
+    networks:
+      - microservices
+
+  payment_db:
+    image: postgres:16
+    container_name: payment_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: payment_db
+      POSTGRES_USER: payment_user
+      POSTGRES_PASSWORD: payment_pass
+    volumes:
+      - payment_db_data:/var/lib/postgresql/data
+    networks:
+      - microservices
+
+  # ==================== pgAdmin ====================
+  
+  pgadmin:
+    image: dpage/pgadmin4:8
+    container_name: pgadmin
+    restart: unless-stopped
+    ports:
+      - "5050:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: "admin@admin.com"
+      PGADMIN_DEFAULT_PASSWORD: "admin"
+      PGADMIN_DISABLE_POSTFIX: "true"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - user_db
+      - product_db
+      - order_db
+      - payment_db
+    networks:
+      - microservices
+
+  # ==================== RabbitMQ ====================
+  
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - microservices
+
+  # ==================== Services ====================
+
+  user_service:
+    build:
+      context: ./services/user-service
+    container_name: user_service
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg2://user_user:user_pass@user_db:5432/user_db
+      JWT_SECRET_KEY: "CHANGE_ME_IN_PRODUCTION"
+      JWT_ALGORITHM: "HS256"
+      ACCESS_TOKEN_EXPIRE_MINUTES: "30"
+    ports:
+      - "8000:8000"
+    depends_on:
+      - user_db
+    networks:
+      - microservices
+
+  product_service:
+    build:
+      context: ./services/product-service
+    container_name: product_service
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg2://product_user:product_pass@product_db:5432/product_db
+      JWT_SECRET_KEY: "CHANGE_ME_IN_PRODUCTION"
+      JWT_ALGORITHM: "HS256"
+      INTERNAL_API_KEY: "INTERNAL_SECRET_KEY_CHANGE_ME"
+      RESERVATION_TTL_MINUTES: "1"
+      ORDER_SERVICE_URL: "http://order_service:8002"
+    ports:
+      - "8001:8001"
+    depends_on:
+      - product_db
+    networks:
+      - microservices
+
+  order_service:
+    build:
+      context: ./services/order-service
+    container_name: order_service
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg2://order_user:order_pass@order_db:5432/order_db
+      JWT_SECRET_KEY: "CHANGE_ME_IN_PRODUCTION"
+      JWT_ALGORITHM: "HS256"
+      USER_SERVICE_URL: "http://user_service:8000"
+      PRODUCT_SERVICE_URL: "http://product_service:8001"
+      PAYMENT_SERVICE_URL: "http://payment_service:8003"
+      INTERNAL_API_KEY: "INTERNAL_SECRET_KEY_CHANGE_ME"
+      HTTP_TIMEOUT_SECONDS: "5"
+      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/"
+      RABBITMQ_EXCHANGE: "events"
+    ports:
+      - "8002:8002"
+    depends_on:
+      - order_db
+      - user_service
+      - product_service
+      - rabbitmq
+    networks:
+      - microservices
+
+  payment_service:
+    build:
+      context: ./services/payment-service
+    container_name: payment_service
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg2://payment_user:payment_pass@payment_db:5432/payment_db
+      USER_SERVICE_URL: "http://user_service:8000"
+      ORDER_SERVICE_URL: "http://order_service:8002"
+      PRODUCT_SERVICE_URL: "http://product_service:8001"
+      INTERNAL_API_KEY: "INTERNAL_SECRET_KEY_CHANGE_ME"
+      JWT_SECRET_KEY: "CHANGE_ME_IN_PRODUCTION"
+      JWT_ALGORITHM: "HS256"
+      HTTP_TIMEOUT_SECONDS: "5"
+      STRIPE_SECRET_KEY: "${STRIPE_SECRET_KEY}"
+      STRIPE_PUBLISHABLE_KEY: "${STRIPE_PUBLISHABLE_KEY}"
+      STRIPE_WEBHOOK_SECRET: "${STRIPE_WEBHOOK_SECRET}"
+      PAYMENT_SUCCESS_URL: "http://localhost:3000/payment/success"
+      PAYMENT_CANCEL_URL: "http://localhost:3000/payment/cancel"
+      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/"
+      RABBITMQ_EXCHANGE: "events"
+    ports:
+      - "8003:8003"
+    depends_on:
+      - payment_db
+      - user_service
+      - order_service
+      - rabbitmq
+    networks:
+      - microservices
+
+  notification_service:
+    build:
+      context: ./services/notification-service
+    container_name: notification_service
+    restart: unless-stopped
+    environment:
+      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/"
+      RABBITMQ_EXCHANGE: "events"
+      SMTP_HOST: "sandbox.smtp.mailtrap.io"
+      SMTP_PORT: "2525"
+      SMTP_USER: "${MAILTRAP_USER}"
+      SMTP_PASSWORD: "${MAILTRAP_PASSWORD}"
+      EMAIL_FROM: "noreply@microservice.com"
+    depends_on:
+      - rabbitmq
+    networks:
+      - microservices
+
+volumes:
+  user_db_data:
+  product_db_data:
+  order_db_data:
+  payment_db_data:
+  pgadmin_data:
+  rabbitmq_data:
+
+networks:
+  microservices:
+
+    driver: bridge
